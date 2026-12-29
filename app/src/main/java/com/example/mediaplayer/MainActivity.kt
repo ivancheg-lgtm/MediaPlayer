@@ -1,269 +1,179 @@
 package com.example.mediaplayer
 
-import android.net.Uri
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.os.Bundle
-import android.text.InputType
-import android.view.Gravity
-import android.view.ViewGroup
+import android.provider.MediaStore
+import android.view.MotionEvent
+import android.view.View
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
-import android.app.AlertDialog
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.datasource.BaseDataSource
-import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.TransferListener
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.ui.PlayerView
-import jcifs.CIFSContext
-import jcifs.context.SingletonContext
-import jcifs.smb.NtlmPasswordAuthenticator
-import jcifs.smb.SmbFile
-import jcifs.smb.SmbFileInputStream
-import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
-    private var player: ExoPlayer? = null
-    private lateinit var playerView: PlayerView
+    private lateinit var drawingView: DrawingView
     private lateinit var status: TextView
-
-    private val openVideo = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { playLocalVideo(it) }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(245, 245, 245)
+        window.navigationBarColor = Color.rgb(245, 245, 245)
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(10, 6, 10, 6)
-            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(245, 245, 245))
         }
-
         val title = TextView(this).apply {
-            text = "Media Player"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setPadding(0, 4, 0, 6)
+            text = "Рисовалка"
+            textSize = 22f
+            setTextColor(Color.rgb(25, 25, 25))
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(8))
         }
-
-        playerView = PlayerView(this).apply {
-            useController = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(205)
-            )
-        }
-
-        val buttons = LinearLayout(this).apply {
+        val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = android.view.Gravity.CENTER
         }
-
-        val openButton = Button(this).apply {
-            text = "Файл"
+        fun toolButton(label: String, action: () -> Unit) = Button(this).apply {
+            text = label
             isAllCaps = false
-            setOnClickListener {
-                openVideo.launch(arrayOf("video/*", "application/x-matroska", "video/x-matroska"))
-            }
+            setOnClickListener { action() }
         }
+        val undo = toolButton("Отменить") { drawingView.undo() }
+        val clear = toolButton("Очистить") { drawingView.clear() }
+        val save = toolButton("Сохранить") { saveDrawing() }
+        toolbar.addView(undo, LinearLayout.LayoutParams(0, dp(48), 1f))
+        toolbar.addView(clear, LinearLayout.LayoutParams(0, dp(48), 1f))
+        toolbar.addView(save, LinearLayout.LayoutParams(0, dp(48), 1f))
 
-        val smbButton = Button(this).apply {
-            text = "Сетевой SMB"
-            isAllCaps = false
-            setOnClickListener { showSmbDialog() }
+        drawingView = DrawingView(this).apply {
+            setBackgroundColor(Color.WHITE)
         }
-
-        buttons.addView(openButton, LinearLayout.LayoutParams(0, dp(48), 1f))
-        buttons.addView(smbButton, LinearLayout.LayoutParams(0, dp(48), 1f))
-
         status = TextView(this).apply {
-            text = "Выберите видео MP4/MKV или откройте SMB"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(0, 3, 0, 3)
+            text = "Рисуй пальцем. Линия чёрная."
+            textSize = 13f
+            setTextColor(Color.DKGRAY)
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(2))
         }
 
         root.addView(title)
-        root.addView(playerView)
-        root.addView(buttons)
+        root.addView(toolbar)
+        root.addView(drawingView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ).apply { topMargin = dp(8); bottomMargin = dp(4) })
         root.addView(status)
         setContentView(root)
-
-        player = ExoPlayer.Builder(this).build().also { exo ->
-            playerView.player = exo
-            exo.addListener(object : Player.Listener {
-                override fun onPlayerError(error: PlaybackException) {
-                    status.text = "Ошибка воспроизведения: ${error.errorCodeName}"
-                }
-            })
-        }
     }
 
-    private fun showSmbDialog() {
-        val fields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
+    private fun saveDrawing() {
+        if (drawingView.width <= 0 || drawingView.height <= 0) return
+        val bitmap = Bitmap.createBitmap(drawingView.width, drawingView.height, Bitmap.Config.ARGB_8888)
+        drawingView.draw(Canvas(bitmap))
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "Drawing_$stamp.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Risovalka")
         }
-        val address = EditText(this).apply {
-            hint = "smb://192.168.1.10/Video/movie.mkv"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            isSingleLine = true
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        if (uri == null) {
+            Toast.makeText(this, "Не удалось сохранить рисунок", Toast.LENGTH_SHORT).show()
+            return
         }
-        val username = EditText(this).apply {
-            hint = "Имя пользователя (можно пустым)"
-            isSingleLine = true
-        }
-        val password = EditText(this).apply {
-            hint = "Пароль (можно пустым)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            isSingleLine = true
-        }
-        fields.addView(address)
-        fields.addView(username)
-        fields.addView(password)
-
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Видео с SMB-сервера")
-            .setMessage("Укажи полный SMB-адрес файла и данные доступа.")
-            .setView(fields)
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Открыть", null)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val smbUrl = address.text.toString().trim()
-                if (!smbUrl.startsWith("smb://", ignoreCase = true)) {
-                    address.error = "Адрес должен начинаться с smb://"
-                    return@setOnClickListener
-                }
-                if (smbUrl.endsWith("/")) {
-                    address.error = "Укажи путь к видеофайлу, а не только папку"
-                    return@setOnClickListener
-                }
-                dialog.dismiss()
-                playSmbVideo(smbUrl, username.text.toString(), password.text.toString())
-            }
-        }
-        dialog.show()
-    }
-
-    private fun playLocalVideo(uri: Uri) {
-        status.text = "Открываю локальный файл…"
-        val item = MediaItem.fromUri(uri)
-        player?.setMediaItem(item)
-        player?.prepare()
-        player?.playWhenReady = true
-    }
-
-    private fun playSmbVideo(url: String, user: String, pass: String) {
         try {
-            val base = SingletonContext.getInstance()
-            val context: CIFSContext = base.withCredentials(
-                NtlmPasswordAuthenticator("", user, pass)
-            )
-            val uri = Uri.parse(url)
-            val mediaItem = MediaItem.fromUri(uri)
-            val source = ProgressiveMediaSource.Factory(SmbDataSource.Factory(context))
-                .createMediaSource(mediaItem)
-            status.text = "Подключаюсь к SMB-серверу…"
-            player?.setMediaSource(source)
-            player?.prepare()
-            player?.playWhenReady = true
+            contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            Toast.makeText(this, "Сохранено в Pictures/Risovalka", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            status.text = "Не удалось подключиться: ${e.message ?: "проверь адрес и доступ"}"
+            contentResolver.delete(uri, null, null)
+            Toast.makeText(this, "Ошибка сохранения", Toast.LENGTH_SHORT).show()
+        } finally {
+            bitmap.recycle()
         }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    override fun onStop() {
-        super.onStop()
-        player?.pause()
-    }
-
-    override fun onDestroy() {
-        playerView.player = null
-        player?.release()
-        player = null
-        super.onDestroy()
-    }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
 
-private class SmbDataSource(private val context: CIFSContext) : BaseDataSource(true) {
-    private var input: SmbFileInputStream? = null
-    private var currentUri: Uri? = null
-    private var bytesRemaining: Long = 0L
-    private var transferOpen = false
+private class DrawingView(context: android.content.Context) : View(context) {
+    private data class Stroke(val path: Path, val paint: Paint)
+    private val strokes = mutableListOf<Stroke>()
+    private var currentPath: Path? = null
+    private val currentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        style = Paint.Style.STROKE
+        strokeWidth = 5.5f * resources.displayMetrics.density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
 
-    override fun open(dataSpec: DataSpec): Long {
-        transferInitializing(dataSpec)
-        val file = SmbFile(dataSpec.uri.toString(), context)
-        val totalLength = file.length()
-        val stream = SmbFileInputStream(file)
-        input = stream
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(Color.WHITE)
+        strokes.forEach { canvas.drawPath(it.path, it.paint) }
+        currentPath?.let { canvas.drawPath(it, currentPaint) }
+    }
 
-        var toSkip = dataSpec.position
-        while (toSkip > 0) {
-            val skipped = stream.skip(toSkip)
-            if (skipped > 0) {
-                toSkip -= skipped
-            } else {
-                if (stream.read() == -1) throw IOException("Не удалось перейти к позиции файла")
-                toSkip--
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val x = event.x
+        val y = event.y
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                currentPath = Path().apply { moveTo(x, y) }
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                currentPath?.quadTo(
+                    (x + (event.getHistoricalX(0) ?: x)) / 2f,
+                    (y + (event.getHistoricalY(0) ?: y)) / 2f, x, y
+                )
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                currentPath?.let { strokes.add(Stroke(it, Paint(currentPaint))) }
+                currentPath = null
+                performClick()
+                invalidate()
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                currentPath = null
+                invalidate()
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
             }
         }
-
-        val available = (totalLength - dataSpec.position).coerceAtLeast(0L)
-        bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
-            available
-        } else {
-            minOf(available, dataSpec.length)
-        }
-        currentUri = dataSpec.uri
-        transferStarted(dataSpec)
-        transferOpen = true
-        return bytesRemaining
+        return true
     }
 
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (length == 0) return 0
-        if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
-        val count = minOf(length.toLong(), bytesRemaining).toInt()
-        val read = input?.read(buffer, offset, count) ?: C.RESULT_END_OF_INPUT
-        if (read == -1) return C.RESULT_END_OF_INPUT
-        bytesRemaining -= read.toLong()
-        bytesTransferred(read)
-        return read
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 
-    override fun getUri(): Uri? = currentUri
-
-    override fun close() {
-        try {
-            input?.close()
-        } finally {
-            input = null
-            currentUri = null
-            bytesRemaining = 0L
-            if (transferOpen) {
-                transferOpen = false
-                transferEnded()
-            }
-        }
+    fun undo() {
+        if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex)
+        invalidate()
     }
 
-    class Factory(private val context: CIFSContext) : androidx.media3.datasource.DataSource.Factory {
-        override fun createDataSource(): androidx.media3.datasource.DataSource =
-            SmbDataSource(context)
+    fun clear() {
+        strokes.clear()
+        currentPath = null
+        invalidate()
     }
 }
