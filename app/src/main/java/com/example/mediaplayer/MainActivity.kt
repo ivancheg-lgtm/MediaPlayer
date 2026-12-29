@@ -136,10 +136,7 @@ private class DrawingView(context: android.content.Context) : View(context) {
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                currentPath?.quadTo(
-                    (x + (event.getHistoricalX(0) ?: x)) / 2f,
-                    (y + (event.getHistoricalY(0) ?: y)) / 2f, x, y
-                )
+                currentPath?.lineTo(x, y)
                 invalidate()
                 return true
             }
