@@ -1,16 +1,27 @@
 # Media Player
 
-A simple Android video player for MP4 and MKV files, built with AndroidX Media3 (ExoPlayer).
+Android video player for MP4 and MKV, built with AndroidX Media3 (ExoPlayer).
 
 ## Features
-- Select videos using Android's system file picker.
-- Playback controls: play, pause, seek.
-- MP4 and Matroska (MKV) container support where the Android device supports the contained audio/video codecs.
+- Compact portrait interface.
+- Open local videos through Android's file picker.
+- Play videos directly from SMB network shares (SMB2/SMB3 via jcifs-ng).
+- Username/password authentication for SMB servers.
+
+## Open a video from SMB
+1. Make sure the phone and the SMB server/NAS are reachable on the same network (or through your VPN).
+2. In the app, tap **Сетевой SMB**.
+3. Enter the full file URL, for example: `smb://192.168.1.10/Video/movie.mkv`.
+4. Enter the SMB username and password, then tap **Открыть**.
+5. If the share allows guest access, leave username and password blank.
+
+Use a direct path to a video file, not just the share folder. Encode spaces in the URL as `%20`.
 
 ## Build APK
-Every push to `main` starts the GitHub Actions workflow. You can also run it manually from **Actions → Build Android APK → Run workflow**.
+Every push to `main` starts GitHub Actions. You can also run it manually from **Actions → Build Android APK → Run workflow**.
 
 When the workflow completes, download **MediaPlayer-debug-apk** from the run's Artifacts section.
 
 ## Notes
-MKV is a container, not a codec. Playback depends on the codecs supported by the Android device and the specific file.
+- MKV and MP4 support depends on the audio/video codecs supported by the Android device.
+- SMB access requires the server to be reachable and SMB credentials/permissions to be valid. Do not expose SMB port 445 directly to the public internet; use a trusted LAN or VPN.
