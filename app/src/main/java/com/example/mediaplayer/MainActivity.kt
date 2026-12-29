@@ -116,16 +116,16 @@ class MainActivity : ComponentActivity() {
         val address = EditText(this).apply {
             hint = "smb://192.168.1.10/Video/movie.mkv"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            singleLine = true
+            isSingleLine = true
         }
         val username = EditText(this).apply {
             hint = "Имя пользователя (можно пустым)"
-            singleLine = true
+            isSingleLine = true
         }
         val password = EditText(this).apply {
             hint = "Пароль (можно пустым)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            singleLine = true
+            isSingleLine = true
         }
         fields.addView(address)
         fields.addView(username)
