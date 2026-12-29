@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.mediaplayer"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "2.0"
     }
 
     compileOptions {
@@ -26,7 +26,4 @@ android {
 
 dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
-    implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-ui:1.5.1")
-    implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
 }
